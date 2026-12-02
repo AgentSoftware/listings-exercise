@@ -2,6 +2,8 @@
 
 namespace App\Enums;
 
+use Illuminate\Validation\Rules\Enum;
+
 enum AlertFrequency: string
 {
     case Daily = 'daily';
@@ -35,5 +37,19 @@ enum AlertFrequency: string
             self::Weekly => '+1 week',
             self::Monthly => '+1 month',
         };
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function validationMessages(): array
+    {
+        $values = implode(', ', array_column(self::cases(), 'value'));
+        $message = 'Choose an alert frequency from '.$values.'. Example: weekly.';
+
+        return [
+            'alert_frequency.required' => $message,
+            'alert_frequency.'.Enum::class => $message,
+        ];
     }
 }

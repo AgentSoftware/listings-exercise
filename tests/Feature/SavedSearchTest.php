@@ -72,7 +72,9 @@ class SavedSearchTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->postJson(route('search.save'), [])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['name', 'criteria']);
+            ->assertJsonValidationErrors(['name', 'criteria'])
+            ->assertJsonPath('errors.name.0', 'Enter a search name, for example Leeds flats.')
+            ->assertJsonPath('errors.criteria.0', 'Provide at least one listing filter, for example {"max_price": 250000}.');
 
         $this->assertDatabaseCount('saved_searches', 0);
     }
@@ -95,7 +97,7 @@ class SavedSearchTest extends TestCase
     }
 
     #[DataProvider('invalidSearchData')]
-    public function test_store_and_update_reject_invalid_data(array $input, string $error): void
+    public function test_store_and_update_reject_invalid_data(array $input, string $error, string $example): void
     {
         $user = User::factory()->create();
         $search = SavedSearch::factory()->for($user)->create();
@@ -107,10 +109,10 @@ class SavedSearchTest extends TestCase
         ];
 
         $this->actingAs($user)->postJson(route('search.save'), $data)
-            ->assertUnprocessable()->assertJsonValidationErrors($error);
+            ->assertUnprocessable()->assertJsonValidationErrors([$error => $example]);
 
         $this->patchJson(route('search.update'), $data)
-            ->assertUnprocessable()->assertJsonValidationErrors($error);
+            ->assertUnprocessable()->assertJsonValidationErrors([$error => $example]);
 
         $this->assertDatabaseCount('saved_searches', 1);
         $this->assertSame($search->criteria, $search->fresh()->criteria);
@@ -120,14 +122,44 @@ class SavedSearchTest extends TestCase
     public static function invalidSearchData(): array
     {
         return [
-            'non-array criteria' => [['criteria' => 'flat'], 'criteria'],
-            'unsupported filter' => [['criteria' => ['page' => 2]], 'criteria'],
-            'unknown property type' => [['criteria' => ['property_type' => 'castle']], 'criteria.property_type'],
-            'negative price' => [['criteria' => ['max_price' => -1]], 'criteria.max_price'],
-            'too many bedrooms' => [['criteria' => ['min_bedrooms' => 21]], 'criteria.min_bedrooms'],
-            'non-string region' => [['criteria' => ['region' => 123]], 'criteria.region'],
-            'unknown frequency' => [['alert_frequency' => 'yearly'], 'alert_frequency'],
+            'non-array criteria' => [['criteria' => 'flat'], 'criteria', '{"max_price": 250000}'],
+            'unsupported filter' => [['criteria' => ['page' => 2]], 'criteria', '{"max_price": 250000}'],
+            'unknown property type' => [['criteria' => ['property_type' => 'castle']], 'criteria.property_type', 'Example: flat.'],
+            'negative price' => [['criteria' => ['max_price' => -1]], 'criteria.max_price', 'for example 250000'],
+            'too many bedrooms' => [['criteria' => ['min_bedrooms' => 21]], 'criteria.min_bedrooms', 'for example 2'],
+            'non-string region' => [['criteria' => ['region' => 123]], 'criteria.region', 'for example Leeds'],
+            'unknown frequency' => [['alert_frequency' => 'yearly'], 'alert_frequency', 'Example: weekly.'],
         ];
+    }
+
+    public function test_store_reports_a_cancelled_insert(): void
+    {
+        $user = User::factory()->create();
+        SavedSearch::creating(fn () => false);
+
+        $this->actingAs($user)->postJson(route('search.save'), [
+            'name' => 'Leeds flats',
+            'criteria' => ['property_type' => 'flat'],
+        ])->assertStatus(500)
+            ->assertJsonPath('message', 'Could not save the search. Please try again.');
+
+        $this->assertDatabaseCount('saved_searches', 0);
+    }
+
+    public function test_update_reports_a_cancelled_write(): void
+    {
+        $user = User::factory()->create();
+        $search = SavedSearch::factory()->for($user)->create(['alert_frequency' => AlertFrequency::Daily]);
+        SavedSearch::updating(fn () => false);
+
+        $this->actingAs($user)->patchJson(route('search.update'), [
+            'id' => $search->id,
+            'criteria' => ['property_type' => 'flat'],
+            'alert_frequency' => 'weekly',
+        ])->assertStatus(500)
+            ->assertJsonPath('message', 'Could not update the search. Please try again.');
+
+        $this->assertSame(AlertFrequency::Daily, $search->fresh()->alert_frequency);
     }
 
     public function test_destroy_soft_deletes_the_current_users_search(): void

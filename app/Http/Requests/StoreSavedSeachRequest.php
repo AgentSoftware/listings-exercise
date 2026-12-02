@@ -24,4 +24,18 @@ class StoreSavedSeachRequest extends FormRequest
             'alert_frequency' => ['sometimes', 'required', new Enum(AlertFrequency::class)],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            ...ListingFilterRules::criteriaMessages(),
+            ...AlertFrequency::validationMessages(),
+            'name.required' => 'Enter a search name, for example Leeds flats.',
+            'name.string' => 'Search name must be text, for example Leeds flats.',
+            'name.max' => 'Search name must be no longer than 255 characters.',
+        ];
+    }
 }

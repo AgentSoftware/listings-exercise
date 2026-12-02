@@ -24,4 +24,18 @@ class UpdateSavedSearchRequest extends FormRequest
             'alert_frequency' => ['required', new Enum(AlertFrequency::class)],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            ...ListingFilterRules::criteriaMessages(),
+            ...AlertFrequency::validationMessages(),
+            'id.required' => 'Provide the saved search ID, for example 1.',
+            'id.integer' => 'Saved search ID must be a whole number, for example 1.',
+            'id.min' => 'Saved search ID must be greater than zero, for example 1.',
+        ];
+    }
 }

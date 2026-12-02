@@ -12,6 +12,7 @@ use App\Http\Resources\BranchResource;
 use App\Http\Resources\SavedSearchResource;
 use App\Models\Branch;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -41,7 +42,14 @@ class SavedSearchController extends Controller
 
         $data = $request->validated();
         $frequency = AlertFrequency::from($data['alert_frequency'] ?? AlertFrequency::Daily->value);
-        $savedSearch = $saveSearch($user, $data['name'], $data['criteria'], $frequency);
+        try {
+            $savedSearch = $saveSearch($user, $data['name'], $data['criteria'], $frequency);
+        } catch (QueryException $exception) {
+            report($exception);
+            abort(500, 'Could not save the search. Please try again.');
+        }
+
+        abort_unless($savedSearch->wasRecentlyCreated, 500, 'Could not save the search. Please try again.');
 
         return new SavedSearchResource($savedSearch);
     }
@@ -62,10 +70,18 @@ class SavedSearchController extends Controller
         abort_unless($user instanceof User, 404);
 
         $data = $request->validated();
-        $user->savedSearches()->findOrFail($data['id'])->update([
-            'criteria' => $data['criteria'],
-            'alert_frequency' => AlertFrequency::from($data['alert_frequency']),
-        ]);
+
+        try {
+            $updated = $user->savedSearches()->findOrFail($data['id'])->update([
+                'criteria' => $data['criteria'],
+                'alert_frequency' => AlertFrequency::from($data['alert_frequency']),
+            ]);
+        } catch (QueryException $exception) {
+            report($exception);
+            abort(500, 'Could not update the search. Please try again.');
+        }
+
+        abort_unless($updated, 500, 'Could not update the search. Please try again.');
 
         return back(303, fallback: route('search.index'));
     }
