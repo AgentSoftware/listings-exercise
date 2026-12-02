@@ -27,7 +27,8 @@ Set `MAIL_MAILER` and the mail transport credentials to deliver email. The local
 - Give users an in-app view of the listings that triggered an alert. Consider deduplicating across overlapping searches so a user receives one alert per listing.
 - Add filters for minimum price, number of bathrooms, and number of reception rooms. Use the same filter rules for listings and saved searches.
 - Measure nightly query volume as searches grow. The scheduler and digest jobs check recent publications per due search, so overlapping search windows can repeat the same work.
+- Update filter criteria to use a data transfer objects. This will provide immutability and additional verification to ensure consistent filtering throughout the app
+- Add stress testing of the saved searches and digest emails across multiple users and large datasets to ensure scalability.
+- Consider other options like Redis and ElasticSearch for searchable listings and queue management
 
-## Verification and submission
-
-Feature tests cover saved-search ownership, validation, soft deletion, publication matching, digest scheduling, and delivery failures. The solution branch is `saved-searches`, with a pull request targeting `main` on the fork. [Pull request #1](https://github.com/SimonWBennett/listings-exercise/pull/1)
+## 
