@@ -8,7 +8,7 @@ const props = defineProps({
     processing: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['update:modelValue', 'submit', 'reset']);
+const emit = defineEmits(['update:modelValue', 'submit', 'reset', 'saveFilters']);
 
 // Branches share regions, so de-duplicate for the area filter.
 const regions = computed(() =>
@@ -103,6 +103,15 @@ const fieldClasses =
             @click="emit('reset')"
         >
             Clear
+        </button>
+
+        <button
+            v-if="hasFilters"
+            type="button"
+            class="rounded-lg px-3 py-2 text-sm text-slate-500 underline-offset-2 hover:underline"
+            @click="emit('saveFilters')"
+        >
+            Save Search
         </button>
     </form>
 </template>
