@@ -6,6 +6,7 @@ use App\Http\Actions\MatchSavedSearchListing;
 use App\Jobs\SendSavedSearchDigest;
 use App\Models\SavedSearch;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 
 class QueueSavedSearchDigests extends Command
 {
@@ -22,7 +23,7 @@ class QueueSavedSearchDigests extends Command
         SavedSearch::query()->whereNull('next_alert_at')->eachById(function (SavedSearch $search) use ($today) {
             $firstDue = $search->created_at->copy()->setTimezone('Europe/London')
                 ->startOfDay()->modify($search->alert_frequency->dateModifier());
-            $search->next_alert_at = $firstDue->max($today)->toDateString().' 00:00:00';
+            $search->next_alert_at = Carbon::parse($firstDue->max($today)->toDateString());
             $search->save();
         });
 
@@ -31,7 +32,8 @@ class QueueSavedSearchDigests extends Command
                 if ($matcher->changedListings($search, $through)->isNotEmpty()) {
                     $search->alerts_available = true;
                 } else {
-                    $search->next_alert_at = $today->copy()->modify($search->alert_frequency->dateModifier())->toDateString().' 00:00:00';
+                    $nextDue = $today->copy()->modify($search->alert_frequency->dateModifier());
+                    $search->next_alert_at = Carbon::parse($nextDue->toDateString());
                 }
 
                 $search->save();
