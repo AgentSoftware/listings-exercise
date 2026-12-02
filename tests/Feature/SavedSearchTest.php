@@ -64,7 +64,9 @@ class SavedSearchTest extends TestCase
 
         $search = $user->savedSearches()->findOrFail($response->json('id'));
         $this->assertSame($criteria, $search->criteria);
-        $this->assertEquals($search->created_at, $search->last_alert_sent_at);
+        $this->assertFalse($search->alerts_available);
+        $this->assertNull($search->last_alert_sent_at);
+        $this->assertNull($search->next_alert_at);
     }
 
     public function test_store_rejects_missing_name_and_criteria(): void
@@ -82,7 +84,12 @@ class SavedSearchTest extends TestCase
     public function test_update_saves_filters_and_frequency_for_the_current_user(): void
     {
         $user = User::factory()->create();
-        $search = SavedSearch::factory()->for($user)->create(['alert_frequency' => AlertFrequency::Daily]);
+        $search = SavedSearch::factory()->for($user)->create([
+            'alert_frequency' => AlertFrequency::Daily,
+            'alerts_available' => true,
+            'last_alert_sent_at' => today()->subDay(),
+            'next_alert_at' => today(),
+        ]);
         $criteria = ['property_type' => 'detached', 'min_bedrooms' => 3];
 
         $this->actingAs($user)->from(route('search.index'))->patchJson(route('search.update'), [
@@ -94,6 +101,9 @@ class SavedSearchTest extends TestCase
         $search->refresh();
         $this->assertSame($criteria, $search->criteria);
         $this->assertSame(AlertFrequency::Monthly, $search->alert_frequency);
+        $this->assertTrue($search->alerts_available);
+        $this->assertEquals(today()->subDay(), $search->last_alert_sent_at);
+        $this->assertEquals(today(), $search->next_alert_at);
     }
 
     #[DataProvider('invalidSearchData')]

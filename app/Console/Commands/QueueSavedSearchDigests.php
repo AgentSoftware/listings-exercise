@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Http\Actions\MatchSavedSearchListing;
+use App\Jobs\SendSavedSearchDigest;
+use App\Models\SavedSearch;
+use Illuminate\Console\Command;
+
+class QueueSavedSearchDigests extends Command
+{
+    protected $signature = 'saved-searches:queue-digests';
+
+    protected $description = 'Queue digests for saved searches due today with available alerts';
+
+    public function handle(MatchSavedSearchListing $matcher): void
+    {
+        $today = today('Europe/London');
+        $date = $today->toDateString();
+        $through = now()->startOfSecond()->subSecond();
+
+        SavedSearch::query()->whereNull('next_alert_at')->eachById(function (SavedSearch $search) use ($today) {
+            $firstDue = $search->created_at->copy()->setTimezone('Europe/London')
+                ->startOfDay()->modify($search->alert_frequency->dateModifier());
+            $search->next_alert_at = $firstDue->max($today)->toDateString().' 00:00:00';
+            $search->save();
+        });
+
+        SavedSearch::query()->where('alerts_available', false)->whereDate('next_alert_at', $date)
+            ->eachById(function (SavedSearch $search) use ($matcher, $through, $today) {
+                if ($matcher->changedListings($search, $through)->isNotEmpty()) {
+                    $search->alerts_available = true;
+                } else {
+                    $search->next_alert_at = $today->copy()->modify($search->alert_frequency->dateModifier())->toDateString().' 00:00:00';
+                }
+
+                $search->save();
+            });
+
+        SavedSearch::query()->where('alerts_available', true)->whereDate('next_alert_at', $date)
+            ->eachById(fn (SavedSearch $search) => SendSavedSearchDigest::dispatch($search->id, $date));
+    }
+}

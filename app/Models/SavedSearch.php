@@ -37,17 +37,7 @@ class SavedSearch extends Model
         'name',
         'criteria',
         'alert_frequency',
-        'last_alert_sent_at',
-        'next_alert_at',
     ];
-
-    protected static function booted(): void
-    {
-        static::creating(function (SavedSearch $savedSearch): void {
-            $savedSearch->created_at ??= $savedSearch->freshTimestamp();
-            $savedSearch->last_alert_sent_at ??= $savedSearch->created_at;
-        });
-    }
 
     /**
      * @return array<string, string>

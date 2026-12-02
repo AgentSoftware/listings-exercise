@@ -2,10 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AlertFrequency;
 use App\Enums\ListingStatus;
 use App\Enums\PropertyType;
 use App\Jobs\CheckListingSavedSearches;
-use App\Models\Branch;
+use App\Jobs\SendSavedSearchDigest;
 use App\Models\Listing;
 use App\Models\SavedSearch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -16,39 +17,31 @@ class ListingSavedSearchAlertsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_listing_creation_and_updates_dispatch_a_matching_job(): void
+    public function test_listing_changes_leave_alert_fields_to_the_nightly_task(): void
     {
         Queue::fake();
-
-        $listing = Listing::factory()->create();
-        $listing->update(['status' => ListingStatus::Live]);
-
-        Queue::assertPushed(CheckListingSavedSearches::class, 2);
-        Queue::assertPushed(CheckListingSavedSearches::class, fn (CheckListingSavedSearches $job) => $job->listingId === $listing->id && $job->afterCommit);
-    }
-
-    public function test_only_active_searches_matching_every_filter_are_flagged_for_live_listings(): void
-    {
-        $branch = Branch::factory()->create(['region' => 'Leeds']);
-        $listing = Listing::factory()->for($branch)->create([
-            'property_type' => PropertyType::Flat,
-            'price' => 250_000,
-            'bedrooms' => 2,
+        $this->travelTo(today()->setTime(3, 0));
+        $search = SavedSearch::factory()->create([
+            'criteria' => ['property_type' => 'flat'],
+            'alert_frequency' => AlertFrequency::Daily,
+            'created_at' => now()->subDay(),
         ]);
-        $criteria = ['property_type' => 'flat', 'max_price' => '250000', 'min_bedrooms' => '2', 'region' => 'Leeds'];
-        $matching = SavedSearch::factory()->create(['criteria' => $criteria]);
-        $nonMatching = SavedSearch::factory()->create(['criteria' => array_replace($criteria, ['min_bedrooms' => 3])]);
-        $deleted = SavedSearch::factory()->create(['criteria' => $criteria]);
-        $deleted->delete();
+        $listing = Listing::factory()->create(['property_type' => PropertyType::Flat,
+            'created_at' => now()->subHour(), 'updated_at' => now()->subHour()]);
+        $listing->update(['status' => ListingStatus::Live, 'updated_at' => now()->subMinute()]);
 
+        Queue::assertNothingPushed();
         (new CheckListingSavedSearches($listing->id))->handle();
-        $this->assertFalse($matching->refresh()->alerts_available);
+        $search->refresh();
+        $this->assertFalse($search->alerts_available);
+        $this->assertNull($search->last_alert_sent_at);
+        $this->assertNull($search->next_alert_at);
 
-        $listing->update(['status' => ListingStatus::Live]);
-        (new CheckListingSavedSearches($listing->id))->handle();
+        $this->artisan('saved-searches:queue-digests')->assertSuccessful();
 
-        $this->assertTrue($matching->refresh()->alerts_available);
-        $this->assertFalse($nonMatching->refresh()->alerts_available);
-        $this->assertFalse($deleted->refresh()->alerts_available);
+        $this->assertTrue($search->refresh()->alerts_available);
+        $this->assertNull($search->last_alert_sent_at);
+        $this->assertEquals(today(), $search->next_alert_at);
+        Queue::assertPushed(SendSavedSearchDigest::class, fn ($job) => $job->searchId === $search->id);
     }
 }

@@ -5,7 +5,19 @@
 - Saved searches belong to the current user through the existing demo authentication middleware. Reads, edits, and deletes use the user's saved-search relationship. The list is paginated, and deletion is a soft delete.
 - Each search stores a name, filter criteria as JSON, and a daily, weekly, or monthly alert preference. JSON fits the existing optional filters and makes it straightforward to reopen a search using the listings page's query string. It also makes querying saved searches by individual criteria harder as the number of searches grows.
 - The saved-search UI uses the existing Laravel, Inertia, and Vue stack. Searches use the same four filters as the listings page. Listing results combine the supplied filters, with exact property type and branch region, an inclusive maximum price, and an inclusive minimum bedroom count. Updates reuse the listing validation rules. Creation currently validates only the criteria array itself and should enforce the same rules.
-- The schema stores `last_alert_sent_at` and `next_alert_at`. The model currently initializes `last_alert_sent_at` to the search creation time, even though no alert has been sent. The frequency and timestamps currently have no effect on delivery.
+- The schema stores `last_alert_sent_at` as the digest cutoff and `next_alert_at` as the next due date. A new search uses its creation time as the initial cutoff.
+
+## Architectural decision for digest delivery
+
+Use Laravel's scheduler to queue saved-search digests daily at 03:00 Europe/London. Each search's frequency determines its next due date. Sending through a queue keeps mail delivery out of the scheduled command and lets a supervised worker process the jobs separately.
+
+The nightly task initializes missing send dates, detects changes for searches due that day, and queues their digests. The digest jobs clear the pending flag and update send dates. On a Unix host, add the Laravel scheduler to the application's crontab and run `php artisan queue:work` under a process supervisor.
+
+```cron
+* * * * * cd /path/to/listings-exercise && php artisan schedule:run
+```
+
+Set `MAIL_MAILER` and the mail transport credentials to deliver email. The local `log` mailer writes messages to the application log.
 
 ## Architectural suggestion for Listings
 
