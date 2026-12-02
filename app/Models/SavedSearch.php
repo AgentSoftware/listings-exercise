@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $name
  * @property array<array-key, mixed> $criteria
  * @property AlertFrequency $alert_frequency
+ * @property bool $alerts_available
  * @property Carbon|null $last_alert_sent_at
  * @property Carbon|null $next_alert_at
  * @property Carbon|null $created_at
@@ -27,6 +28,10 @@ class SavedSearch extends Model
     use HasFactory;
 
     use SoftDeletes;
+
+    protected $attributes = [
+        'alerts_available' => false,
+    ];
 
     protected $fillable = [
         'name',
@@ -52,6 +57,7 @@ class SavedSearch extends Model
         return [
             'criteria' => 'array',
             'alert_frequency' => AlertFrequency::class,
+            'alerts_available' => 'boolean',
             'last_alert_sent_at' => 'datetime',
             'next_alert_at' => 'datetime',
         ];

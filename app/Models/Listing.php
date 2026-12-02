@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ListingStatus;
 use App\Enums\PropertyType;
+use App\Jobs\CheckListingSavedSearches;
 use Database\Factories\ListingFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -49,6 +50,17 @@ class Listing extends Model
         'status',
         'listed_at',
     ];
+
+    protected static function booted(): void
+    {
+        static::registerModelEvent('created', self::dispatchSavedSearchCheck(...));
+        static::registerModelEvent('updated', self::dispatchSavedSearchCheck(...));
+    }
+
+    private static function dispatchSavedSearchCheck(Listing $listing): void
+    {
+        CheckListingSavedSearches::dispatch($listing->id)->afterCommit();
+    }
 
     /**
      * @return array<string, string>

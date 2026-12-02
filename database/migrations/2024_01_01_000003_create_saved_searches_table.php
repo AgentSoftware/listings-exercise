@@ -16,6 +16,7 @@ return new class extends Migration
             $table->enum('alert_frequency', ['daily', 'weekly', 'monthly']);
             $table->timestamp('last_alert_sent_at')->nullable();
             $table->timestamp('next_alert_at')->nullable();
+            $table->boolean('alerts_available')->default(false);
             $table->timestamps();
             $table->softDeletes();
             $table->index(['user_id', 'deleted_at']);
