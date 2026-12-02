@@ -1,0 +1,161 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\AlertFrequency;
+use App\Models\SavedSearch;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class SavedSearchTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_index_lists_only_active_searches_for_the_current_user_in_order(): void
+    {
+        $user = User::factory()->create();
+        $older = SavedSearch::factory()->for($user)->create(['created_at' => now()->subDays(2)]);
+        $searches = SavedSearch::factory(24)->for($user)->create(['created_at' => now()->subDay()]);
+        SavedSearch::factory()->create();
+        SavedSearch::factory()->for($user)->create()->delete();
+
+        $this->actingAs($user)->get(route('search.index'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('Search/Index')
+                ->has('savedSearches.data', 24)
+                ->where('savedSearches.data.0.id', $searches->last()->id)
+                ->where('savedSearches.data.23.id', $searches->first()->id)
+                ->where('savedSearches.meta.total', 25));
+
+        $this->get(route('search.index', ['page' => 2]))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('savedSearches.data', 1)
+                ->where('savedSearches.data.0.id', $older->id));
+    }
+
+    public function test_index_returns_an_empty_collection_when_the_user_has_no_searches(): void
+    {
+        $user = User::factory()->create();
+        SavedSearch::factory()->create();
+
+        $this->actingAs($user)->get(route('search.index'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('Search/Index')
+                ->where('savedSearches', []));
+    }
+
+    public function test_store_saves_a_search_for_the_current_user(): void
+    {
+        $user = User::factory()->create();
+        $criteria = ['property_type' => 'flat', 'max_price' => 250_000, 'min_bedrooms' => 0, 'region' => 'Leeds'];
+
+        $response = $this->actingAs($user)->postJson(route('search.save'), [
+            'name' => 'Leeds flats',
+            'criteria' => $criteria,
+            'alert_frequency' => 'weekly',
+            'user_id' => User::factory()->create()->id,
+        ])->assertCreated()
+            ->assertJsonPath('name', 'Leeds flats')
+            ->assertJsonPath('criteria', $criteria)
+            ->assertJsonPath('alert_frequency', 'weekly');
+
+        $search = $user->savedSearches()->findOrFail($response->json('id'));
+        $this->assertSame($criteria, $search->criteria);
+        $this->assertEquals($search->created_at, $search->last_alert_sent_at);
+    }
+
+    public function test_store_rejects_missing_name_and_criteria(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->postJson(route('search.save'), [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['name', 'criteria']);
+
+        $this->assertDatabaseCount('saved_searches', 0);
+    }
+
+    public function test_update_saves_filters_and_frequency_for_the_current_user(): void
+    {
+        $user = User::factory()->create();
+        $search = SavedSearch::factory()->for($user)->create(['alert_frequency' => AlertFrequency::Daily]);
+        $criteria = ['property_type' => 'detached', 'min_bedrooms' => 3];
+
+        $this->actingAs($user)->from(route('search.index'))->patchJson(route('search.update'), [
+            'id' => $search->id,
+            'criteria' => $criteria,
+            'alert_frequency' => 'monthly',
+        ])->assertStatus(303)->assertRedirect(route('search.index'));
+
+        $search->refresh();
+        $this->assertSame($criteria, $search->criteria);
+        $this->assertSame(AlertFrequency::Monthly, $search->alert_frequency);
+    }
+
+    #[DataProvider('invalidSearchData')]
+    public function test_store_and_update_reject_invalid_data(array $input, string $error): void
+    {
+        $user = User::factory()->create();
+        $search = SavedSearch::factory()->for($user)->create();
+        $data = $input + [
+            'id' => $search->id,
+            'name' => 'Example search',
+            'criteria' => ['max_price' => 250_000],
+            'alert_frequency' => 'weekly',
+        ];
+
+        $this->actingAs($user)->postJson(route('search.save'), $data)
+            ->assertUnprocessable()->assertJsonValidationErrors($error);
+
+        $this->patchJson(route('search.update'), $data)
+            ->assertUnprocessable()->assertJsonValidationErrors($error);
+
+        $this->assertDatabaseCount('saved_searches', 1);
+        $this->assertSame($search->criteria, $search->fresh()->criteria);
+        $this->assertSame($search->alert_frequency, $search->fresh()->alert_frequency);
+    }
+
+    public static function invalidSearchData(): array
+    {
+        return [
+            'non-array criteria' => [['criteria' => 'flat'], 'criteria'],
+            'unsupported filter' => [['criteria' => ['page' => 2]], 'criteria'],
+            'unknown property type' => [['criteria' => ['property_type' => 'castle']], 'criteria.property_type'],
+            'negative price' => [['criteria' => ['max_price' => -1]], 'criteria.max_price'],
+            'too many bedrooms' => [['criteria' => ['min_bedrooms' => 21]], 'criteria.min_bedrooms'],
+            'non-string region' => [['criteria' => ['region' => 123]], 'criteria.region'],
+            'unknown frequency' => [['alert_frequency' => 'yearly'], 'alert_frequency'],
+        ];
+    }
+
+    public function test_destroy_soft_deletes_the_current_users_search(): void
+    {
+        $user = User::factory()->create();
+        $search = SavedSearch::factory()->for($user)->create();
+
+        $this->actingAs($user)->delete(route('search.delete', $search))
+            ->assertStatus(303)->assertRedirect(route('search.index'));
+
+        $this->assertSoftDeleted($search);
+    }
+
+    public function test_update_and_destroy_cannot_modify_another_users_search(): void
+    {
+        $user = User::factory()->create();
+        $search = SavedSearch::factory()->create();
+
+        $this->actingAs($user)->patchJson(route('search.update'), [
+            'id' => $search->id,
+            'criteria' => ['region' => 'York'],
+            'alert_frequency' => 'weekly',
+        ])->assertNotFound();
+
+        $this->deleteJson(route('search.delete', $search))->assertNotFound();
+
+        $this->assertNotSoftDeleted($search);
+        $this->assertSame($search->criteria, $search->fresh()->criteria);
+        $this->assertSame($search->alert_frequency, $search->fresh()->alert_frequency);
+    }
+}
