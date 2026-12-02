@@ -3,11 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Enums\AlertFrequency;
+use App\Enums\PropertyType;
 use App\Http\Actions\GetSavedSearches;
 use App\Http\Actions\SaveSearch;
 use App\Http\Requests\StoreSavedSeachRequest;
+use App\Http\Requests\UpdateSavedSearchRequest;
+use App\Http\Resources\BranchResource;
 use App\Http\Resources\SavedSearchResource;
+use App\Models\Branch;
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -22,6 +27,10 @@ class SavedSearchController extends Controller
 
         return Inertia::render('Search/Index', [
             'savedSearches' => SavedSearchResource::collection($savedSearches->isEmpty() ? collect() : $savedSearches),
+            'propertyTypes' => PropertyType::options(),
+            'branches' => BranchResource::collection(Branch::query()->orderBy('name')->get()),
+            'alertFrequencies' => AlertFrequency::options(),
+            'updateSearchUrl' => route('search.update', absolute: false),
         ]);
     }
 
@@ -47,18 +56,27 @@ class SavedSearchController extends Controller
         abort(501);
     }
 
-    public function update(): void
+    public function update(UpdateSavedSearchRequest $request): RedirectResponse
     {
-        abort_unless((auth()->user() ?? request()->user()) !== null, 404);
+        $user = auth()->user() ?? $request->user();
+        abort_unless($user instanceof User, 404);
 
-        // ACTION CLASS to UPDATE the Saved Search provided
+        $data = $request->validated();
+        $user->savedSearches()->findOrFail($data['id'])->update([
+            'criteria' => $data['criteria'],
+            'alert_frequency' => AlertFrequency::from($data['alert_frequency']),
+        ]);
 
-        // RETURN EITHER SAVED SEARCH OR ERROR CODE
+        return back(303, fallback: route('search.index'));
     }
 
-    public function destroy(): void
+    public function destroy(string $savedSearch): RedirectResponse
     {
-        abort_unless((auth()->user() ?? request()->user()) !== null, 404);
+        $user = auth()->user() ?? request()->user();
+        abort_unless($user instanceof User, 404);
 
+        $user->savedSearches()->findOrFail($savedSearch)->delete();
+
+        return redirect()->route('search.index', status: 303);
     }
 }

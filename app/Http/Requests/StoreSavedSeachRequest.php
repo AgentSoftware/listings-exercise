@@ -20,7 +20,7 @@ class StoreSavedSeachRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'criteria' => ['required', 'array'],
+            ...ListingFilterRules::criteriaRules('required'),
             'alert_frequency' => ['sometimes', 'required', new Enum(AlertFrequency::class)],
         ];
     }

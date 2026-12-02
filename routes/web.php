@@ -11,5 +11,5 @@ Route::controller(SavedSearchController::class)->name('search.')->group(function
     Route::get('/my_searches', 'index')->name('index');
     Route::post('/search/save', 'store')->name('save');
     Route::match(['put', 'patch'], '/search/update', 'update')->name('update');
-    Route::delete('/search/delete', 'destroy')->name('delete');
+    Route::delete('/search/delete/{savedSearch}', 'destroy')->whereNumber('savedSearch')->name('delete');
 });

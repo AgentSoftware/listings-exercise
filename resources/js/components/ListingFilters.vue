@@ -27,7 +27,8 @@ const fieldClasses =
 
 <template>
     <form
-        class="mb-6 flex flex-wrap items-end gap-3"
+        class="flex flex-wrap items-end gap-3"
+        :class="{ 'mb-6': !$slots.actions }"
         @submit.prevent="emit('submit')"
     >
         <div class="flex flex-col gap-1">
@@ -54,6 +55,9 @@ const fieldClasses =
                 @change="update('region', $event.target.value)"
             >
                 <option value="">Any area</option>
+                <option v-if="$slots.actions && modelValue.region && !regions.includes(modelValue.region)" :value="modelValue.region">
+                    {{ modelValue.region }}
+                </option>
                 <option v-for="region in regions" :key="region" :value="region">
                     {{ region }}
                 </option>
@@ -81,37 +85,39 @@ const fieldClasses =
                 :value="modelValue.max_price"
                 type="number"
                 min="0"
-                step="10000"
+                :step="$slots.actions ? 1 : 10000"
                 placeholder="Any"
                 :class="[fieldClasses, 'w-36']"
                 @input="update('max_price', $event.target.value)"
             />
         </div>
 
-        <button
-            type="submit"
-            :disabled="processing"
-            class="rounded-lg bg-slate-900 px-5 py-2 text-sm font-medium text-white transition hover:bg-slate-700 disabled:opacity-50"
-        >
-            Search
-        </button>
+        <slot name="actions">
+            <button
+                type="submit"
+                :disabled="processing"
+                class="rounded-lg bg-slate-900 px-5 py-2 text-sm font-medium text-white transition hover:bg-slate-700 disabled:opacity-50"
+            >
+                Search
+            </button>
 
-        <button
-            v-if="hasFilters"
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm text-slate-500 underline-offset-2 hover:underline"
-            @click="emit('reset')"
-        >
-            Clear
-        </button>
+            <button
+                v-if="hasFilters"
+                type="button"
+                class="rounded-lg px-3 py-2 text-sm text-slate-500 underline-offset-2 hover:underline"
+                @click="emit('reset')"
+            >
+                Clear
+            </button>
 
-        <button
-            v-if="hasFilters"
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm text-slate-500 underline-offset-2 hover:underline"
-            @click="emit('saveFilters')"
-        >
-            Save Search
-        </button>
+            <button
+                v-if="hasFilters"
+                type="button"
+                class="rounded-lg px-3 py-2 text-sm text-slate-500 underline-offset-2 hover:underline"
+                @click="emit('saveFilters')"
+            >
+                Save Search
+            </button>
+        </slot>
     </form>
 </template>
