@@ -7,9 +7,9 @@ import Pagination from '../../components/Pagination.vue';
 import { formatPrice } from '../../format';
 
 const props = defineProps({
-    savedSearches: { type: [Array, Object], required: true },
+    savedSearches: { type: Object, required: true },
     propertyTypes: { type: Array, required: true },
-    branches: { type: Array, required: true },
+    regions: { type: Array, required: true },
     alertFrequencies: { type: Array, required: true },
     updateSearchUrl: { type: String, required: true },
 });
@@ -78,7 +78,7 @@ function resultsUrl(criteria) {
     <Head title="Saved searches" />
 
     <AppLayout heading="Saved searches">
-        <ul v-if="savedSearches.data?.length" class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <ul v-if="savedSearches.data.length" class="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <li v-for="search in savedSearches.data" :key="search.id" class="rounded-xl border border-slate-200 bg-white p-4">
                 <div class="flex items-start justify-between gap-4">
                     <h2 class="font-semibold">{{ search.name }}</h2>
@@ -125,13 +125,13 @@ function resultsUrl(criteria) {
         </ul>
 
         <div v-else class="rounded-xl border border-dashed border-slate-300 p-10 text-center">
-            <p class="text-slate-600">You have no saved searches.</p>
+            <p class="text-slate-600">{{ savedSearches.links.prev ? 'No saved searches on this page.' : 'You have no saved searches.' }}</p>
             <Link href="/" class="mt-3 inline-block text-sm font-medium underline underline-offset-2">
                 Browse listings
             </Link>
         </div>
 
-        <Pagination v-if="savedSearches.meta" :meta="savedSearches.meta" :links="savedSearches.links" />
+        <Pagination :meta="savedSearches.meta" :links="savedSearches.links" />
 
         <dialog
             ref="editDialog"
@@ -143,7 +143,7 @@ function resultsUrl(criteria) {
 
             <ListingFilters
                 v-model="editForm.criteria"
-                :branches="branches"
+                :regions="regions"
                 :property-types="propertyTypes"
                 :processing="editForm.processing"
                 @submit="updateSearch"

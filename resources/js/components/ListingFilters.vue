@@ -3,17 +3,12 @@ import { computed } from 'vue';
 
 const props = defineProps({
     modelValue: { type: Object, required: true },
-    branches: { type: Array, required: true },
+    regions: { type: Array, required: true },
     propertyTypes: { type: Array, required: true },
     processing: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['update:modelValue', 'submit', 'reset', 'saveFilters']);
-
-// Branches share regions, so de-duplicate for the area filter.
-const regions = computed(() =>
-    [...new Set(props.branches.map((branch) => branch.region))].sort(),
-);
 
 const hasFilters = computed(() => Object.values(props.modelValue).some(Boolean));
 

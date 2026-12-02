@@ -13,6 +13,9 @@ class MatchSavedSearchListing
     public function publishedListings(SavedSearch $search, Carbon $through): LazyCollection
     {
         $cutoff = $search->last_alert_sent_at ?? $search->created_at;
+        if ($search->last_checked_at !== null && ($cutoff === null || $search->last_checked_at->gt($cutoff))) {
+            $cutoff = $search->last_checked_at;
+        }
 
         return Listing::query()->live()->with('branch')
             ->where('listed_at', '>', $cutoff)

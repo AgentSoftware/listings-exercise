@@ -43,6 +43,7 @@ class ListingSavedSearchAlertsTest extends TestCase
 
         $this->assertTrue($search->refresh()->alerts_available);
         $this->assertNull($search->last_alert_sent_at);
+        $this->assertNull($search->last_checked_at);
         $this->assertEquals(today(), $search->next_alert_at);
         Queue::assertPushed(SendSavedSearchDigest::class, fn ($job) => $job->searchId === $search->id);
     }

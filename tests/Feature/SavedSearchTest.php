@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Enums\AlertFrequency;
+use App\Jobs\SendSavedSearchDigest;
+use App\Models\Branch;
 use App\Models\SavedSearch;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -16,6 +19,8 @@ class SavedSearchTest extends TestCase
 
     public function test_index_lists_only_active_searches_for_the_current_user_in_order(): void
     {
+        Branch::factory()->create(['region' => 'York']);
+        Branch::factory()->count(2)->create(['region' => 'Leeds']);
         $user = User::factory()->create();
         $older = SavedSearch::factory()->for($user)->create(['created_at' => now()->subDays(2)]);
         $searches = SavedSearch::factory(24)->for($user)->create(['created_at' => now()->subDay()]);
@@ -28,12 +33,17 @@ class SavedSearchTest extends TestCase
                 ->has('savedSearches.data', 24)
                 ->where('savedSearches.data.0.id', $searches->last()->id)
                 ->where('savedSearches.data.23.id', $searches->first()->id)
-                ->where('savedSearches.meta.total', 25));
+                ->where('savedSearches.links.next', route('search.index', ['page' => 2]))
+                ->missing('savedSearches.meta.total')
+                ->where('regions', ['Leeds', 'York'])
+                ->missing('branches'));
 
         $this->get(route('search.index', ['page' => 2]))->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->has('savedSearches.data', 1)
-                ->where('savedSearches.data.0.id', $older->id));
+                ->where('savedSearches.data.0.id', $older->id)
+                ->where('savedSearches.links.prev', route('search.index', ['page' => 1]))
+                ->where('savedSearches.links.next', null));
     }
 
     public function test_index_returns_an_empty_collection_when_the_user_has_no_searches(): void
@@ -44,7 +54,8 @@ class SavedSearchTest extends TestCase
         $this->actingAs($user)->get(route('search.index'))->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->component('Search/Index')
-                ->where('savedSearches', []));
+                ->where('savedSearches.data', [])
+                ->where('savedSearches.links.next', null));
     }
 
     public function test_store_saves_a_search_for_the_current_user(): void
@@ -83,11 +94,14 @@ class SavedSearchTest extends TestCase
 
     public function test_update_saves_filters_and_frequency_for_the_current_user(): void
     {
+        $this->travelTo(today('Europe/London')->setDate(2026, 2, 10)->setTime(12, 0));
         $user = User::factory()->create();
         $search = SavedSearch::factory()->for($user)->create([
+            'criteria' => ['property_type' => 'flat'],
             'alert_frequency' => AlertFrequency::Daily,
             'alerts_available' => true,
             'last_alert_sent_at' => today()->subDay(),
+            'last_checked_at' => today()->subHours(2),
             'next_alert_at' => today(),
         ]);
         $criteria = ['property_type' => 'detached', 'min_bedrooms' => 3];
@@ -101,9 +115,58 @@ class SavedSearchTest extends TestCase
         $search->refresh();
         $this->assertSame($criteria, $search->criteria);
         $this->assertSame(AlertFrequency::Monthly, $search->alert_frequency);
-        $this->assertTrue($search->alerts_available);
+        $this->assertFalse($search->alerts_available);
         $this->assertEquals(today()->subDay(), $search->last_alert_sent_at);
-        $this->assertEquals(today(), $search->next_alert_at);
+        $this->assertNull($search->last_checked_at);
+        $this->assertEquals(today()->addMonth(), $search->next_alert_at);
+    }
+
+    public function test_frequency_only_edit_reschedules_from_the_london_calendar_date(): void
+    {
+        $this->travelTo(today('UTC')->setDate(2026, 7, 10)->setTime(23, 30));
+        $user = User::factory()->create();
+        $search = SavedSearch::factory()->for($user)->create([
+            'criteria' => ['max_price' => 250_000],
+            'alert_frequency' => AlertFrequency::Monthly,
+            'alerts_available' => true,
+            'last_checked_at' => now()->subDay(),
+            'next_alert_at' => today()->addWeeks(3),
+        ]);
+
+        $this->actingAs($user)->patchJson(route('search.update'), [
+            'id' => $search->id,
+            'criteria' => $search->criteria,
+            'alert_frequency' => 'daily',
+        ])->assertStatus(303);
+
+        $search->refresh();
+        $this->assertEquals('2026-07-12 00:00:00', $search->next_alert_at->toDateTimeString());
+        $this->assertTrue($search->alerts_available);
+        $this->assertEquals(now()->subDay(), $search->last_checked_at);
+    }
+
+    public function test_editing_criteria_invalidates_a_pending_digest_and_allows_a_new_check(): void
+    {
+        $this->travelTo(today('Europe/London')->setDate(2026, 2, 10)->setTime(12, 0));
+        $user = User::factory()->create();
+        $search = SavedSearch::factory()->for($user)->create([
+            'criteria' => ['region' => 'Leeds'],
+            'alert_frequency' => AlertFrequency::Weekly,
+            'alerts_available' => true,
+            'next_alert_at' => today(),
+        ]);
+
+        $this->actingAs($user)->patchJson(route('search.update'), [
+            'id' => $search->id,
+            'criteria' => ['region' => 'York'],
+            'alert_frequency' => 'weekly',
+        ])->assertStatus(303);
+
+        Mail::shouldReceive('raw')->never();
+        $this->app->call([new SendSavedSearchDigest($search->id, today()->toDateString()), 'handle']);
+
+        $this->assertFalse($search->refresh()->alerts_available);
+        $this->assertEquals(today()->addDay(), $search->next_alert_at);
     }
 
     #[DataProvider('invalidSearchData')]

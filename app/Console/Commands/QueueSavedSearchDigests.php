@@ -27,11 +27,13 @@ class QueueSavedSearchDigests extends Command
             $search->save();
         });
 
-        SavedSearch::query()->where('alerts_available', false)->whereDate('next_alert_at', $date)
+        SavedSearch::query()->where('alerts_available', false)->dueOn($date)
             ->eachById(function (SavedSearch $search) use ($matcher, $through, $today) {
                 if ($matcher->publishedListings($search, $through)->isNotEmpty()) {
+                    // The digest job still needs to read this window.
                     $search->alerts_available = true;
                 } else {
+                    $search->last_checked_at = $through;
                     $nextDue = $today->copy()->modify($search->alert_frequency->dateModifier());
                     $search->next_alert_at = Carbon::parse($nextDue->toDateString());
                 }
@@ -39,7 +41,7 @@ class QueueSavedSearchDigests extends Command
                 $search->save();
             });
 
-        SavedSearch::query()->where('alerts_available', true)->whereDate('next_alert_at', $date)
+        SavedSearch::query()->where('alerts_available', true)->dueOn($date)
             ->eachById(fn (SavedSearch $search) => SendSavedSearchDigest::dispatch($search->id, $date));
     }
 }

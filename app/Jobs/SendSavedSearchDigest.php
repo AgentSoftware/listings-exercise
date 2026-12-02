@@ -15,6 +15,8 @@ class SendSavedSearchDigest implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
+    private const LISTING_LIMIT = 3;
+
     public function __construct(public int $searchId, public string $dueDate) {}
 
     public function uniqueId(): string
@@ -25,7 +27,7 @@ class SendSavedSearchDigest implements ShouldBeUnique, ShouldQueue
     public function handle(MatchSavedSearchListing $matcher): void
     {
         $search = SavedSearch::query()->with('user')->where('alerts_available', true)
-            ->whereDate('next_alert_at', $this->dueDate)->find($this->searchId);
+            ->dueOn($this->dueDate)->find($this->searchId);
 
         if ($search === null) {
             return;
@@ -36,6 +38,13 @@ class SendSavedSearchDigest implements ShouldBeUnique, ShouldQueue
         $lines = [];
 
         foreach ($matcher->publishedListings($search, $through) as $listing) {
+            if (count($lines) === self::LISTING_LIMIT) {
+                $criteria = array_filter($search->criteria, fn (mixed $value) => $value !== null && $value !== '');
+                $lines[] = "More new listings match this search. View all matching listings:\n".route('listings.index', $criteria);
+
+                break;
+            }
+
             $lines[] = sprintf(
                 '%s, %s %s — %s bedroom %s — £%s',
                 $listing->address_line_1,
@@ -60,6 +69,7 @@ class SendSavedSearchDigest implements ShouldBeUnique, ShouldQueue
             $search->last_alert_sent_at = $through;
         }
 
+        $search->last_checked_at = $through;
         $search->alerts_available = false;
         $search->next_alert_at = now()->modify($search->alert_frequency->dateModifier());
         $search->save();

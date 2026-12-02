@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import AppLayout from '../../components/AppLayout.vue';
 import ListingCard from '../../components/ListingCard.vue';
@@ -22,6 +22,7 @@ const alertFrequency = ref('');
 const saving = ref(false);
 const saveError = ref('');
 const saveStatus = ref('');
+const regions = computed(() => [...new Set(props.branches.map((branch) => branch.region))].sort());
 
 // Seeded from the server so the filter form survives a refresh, a shared link
 // or the back button — the query string is the single source of truth.
@@ -107,7 +108,7 @@ async function submitSavedSearch() {
     <AppLayout heading="Properties for sale" subheading="Across our branches.">
         <ListingFilters
             v-model="form"
-            :branches="branches"
+            :regions="regions"
             :property-types="propertyTypes"
             :processing="processing"
             @submit="search"
