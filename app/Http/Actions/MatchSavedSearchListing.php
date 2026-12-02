@@ -10,15 +10,14 @@ use Illuminate\Support\LazyCollection;
 class MatchSavedSearchListing
 {
     /** @return LazyCollection<int, Listing> */
-    public function changedListings(SavedSearch $search, Carbon $through): LazyCollection
+    public function publishedListings(SavedSearch $search, Carbon $through): LazyCollection
     {
         $cutoff = $search->last_alert_sent_at ?? $search->created_at;
 
         return Listing::query()->live()->with('branch')
-            ->where(function ($query) use ($cutoff, $through) {
-                $query->where('updated_at', '<=', $through)->where('updated_at', '>', $cutoff)
-                    ->orWhere(fn ($query) => $query->where('created_at', '<=', $through)->where('created_at', '>', $cutoff));
-            })->lazyById()->filter(fn (Listing $listing) => $this->matches($listing, $search->criteria));
+            ->where('listed_at', '>', $cutoff)
+            ->where('listed_at', '<=', $through)
+            ->lazyById()->filter(fn (Listing $listing) => $this->matches($listing, $search->criteria));
     }
 
     /** @param array<array-key, mixed> $criteria */

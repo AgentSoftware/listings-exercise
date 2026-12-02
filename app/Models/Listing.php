@@ -50,6 +50,21 @@ class Listing extends Model
         'listed_at',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (Listing $listing): void {
+            if ($listing->status === ListingStatus::Live) {
+                $listing->listed_at ??= $listing->created_at ?? $listing->freshTimestamp();
+            }
+        });
+
+        static::updating(function (Listing $listing): void {
+            if ($listing->isDirty('status') && $listing->status === ListingStatus::Live) {
+                $listing->listed_at = $listing->freshTimestamp();
+            }
+        });
+    }
+
     /**
      * @return array<string, string>
      */

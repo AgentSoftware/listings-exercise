@@ -35,7 +35,7 @@ class SendSavedSearchDigest implements ShouldBeUnique, ShouldQueue
         $through = now()->startOfSecond()->subSecond();
         $lines = [];
 
-        foreach ($matcher->changedListings($search, $through) as $listing) {
+        foreach ($matcher->publishedListings($search, $through) as $listing) {
             $lines[] = sprintf(
                 '%s, %s %s — %s bedroom %s — £%s',
                 $listing->address_line_1,

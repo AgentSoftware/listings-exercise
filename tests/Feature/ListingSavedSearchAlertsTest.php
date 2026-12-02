@@ -28,7 +28,9 @@ class ListingSavedSearchAlertsTest extends TestCase
         ]);
         $listing = Listing::factory()->create(['property_type' => PropertyType::Flat,
             'created_at' => now()->subHour(), 'updated_at' => now()->subHour()]);
-        $listing->update(['status' => ListingStatus::Live, 'updated_at' => now()->subMinute()]);
+        $listing->update(['status' => ListingStatus::Live]);
+        $this->assertEquals(now(), $listing->listed_at);
+        $this->travel(1)->minute();
 
         Queue::assertNothingPushed();
         (new CheckListingSavedSearches($listing->id))->handle();

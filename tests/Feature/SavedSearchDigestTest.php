@@ -27,7 +27,7 @@ class SavedSearchDigestTest extends TestCase
             'next_alert_at' => today(),
             'alerts_available' => true,
         ]);
-        Listing::factory()->live()->create(['created_at' => now()->subHour(), 'updated_at' => now()->subHour()]);
+        Listing::factory()->live()->create(['listed_at' => now()->subHour()]);
         Mail::shouldReceive('raw')->once()->andThrow(new RuntimeException('Mail transport failed.'));
 
         try {
@@ -69,13 +69,11 @@ class SavedSearchDigestTest extends TestCase
             'alerts_available' => true,
         ]);
         Listing::factory()->live()->create(['address_line_1' => 'New matching address', 'property_type' => PropertyType::Flat,
-            'created_at' => now()->subHour(), 'updated_at' => now()->subHour()]);
-        Listing::factory()->live()->create(['address_line_1' => 'Updated matching address', 'property_type' => PropertyType::Flat,
-            'created_at' => now()->subDays(2), 'updated_at' => now()->subHour()]);
-        Listing::factory()->live()->create(['address_line_1' => 'Old address', 'property_type' => PropertyType::Flat,
-            'created_at' => now()->subDays(2), 'updated_at' => now()->subDays(2)]);
+            'listed_at' => now()->subHour()]);
+        $olderListing = Listing::factory()->live()->create(['property_type' => PropertyType::Flat, 'listed_at' => now()->subDays(2)]);
+        $olderListing->update(['address_line_1' => 'Updated matching address', 'updated_at' => now()->subHour()]);
         Listing::factory()->live()->create(['address_line_1' => 'Nonmatching address', 'property_type' => PropertyType::Detached,
-            'created_at' => now()->subHour(), 'updated_at' => now()->subHour()]);
+            'listed_at' => now()->subHour()]);
 
         $job = new SendSavedSearchDigest($search->id, today()->toDateString());
         $this->app->call([$job, 'handle']);
@@ -86,8 +84,7 @@ class SavedSearchDigestTest extends TestCase
         $email = $messages->first()->getOriginalMessage();
         $this->assertSame($search->user->email, $email->getTo()[0]->getAddress());
         $this->assertStringContainsString('New matching address', $email->getTextBody());
-        $this->assertStringContainsString('Updated matching address', $email->getTextBody());
-        $this->assertStringNotContainsString('Old address', $email->getTextBody());
+        $this->assertStringNotContainsString('Updated matching address', $email->getTextBody());
         $this->assertStringNotContainsString('Nonmatching address', $email->getTextBody());
         $this->assertFalse($search->refresh()->alerts_available);
         $this->assertEquals(now()->subSecond(), $search->last_alert_sent_at);

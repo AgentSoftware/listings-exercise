@@ -29,7 +29,7 @@ class QueueSavedSearchDigests extends Command
 
         SavedSearch::query()->where('alerts_available', false)->whereDate('next_alert_at', $date)
             ->eachById(function (SavedSearch $search) use ($matcher, $through, $today) {
-                if ($matcher->changedListings($search, $through)->isNotEmpty()) {
+                if ($matcher->publishedListings($search, $through)->isNotEmpty()) {
                     $search->alerts_available = true;
                 } else {
                     $nextDue = $today->copy()->modify($search->alert_frequency->dateModifier());
