@@ -110,12 +110,17 @@ function resultsUrl(criteria) {
                         <dd class="font-medium">{{ criterion.format ? criterion.format(criterion.value) : criterion.value }}</dd>
                     </div>
                 </dl>
-                <Link
-                    :href="resultsUrl(search.criteria)"
-                    class="mt-4 inline-block rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700"
-                >
-                    View Results
-                </Link>
+                <div class="mt-4 flex flex-wrap items-center gap-2">
+                    <Link
+                        :href="resultsUrl(search.criteria)"
+                        class="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700"
+                    >
+                        View Results
+                    </Link>
+                    <span v-if="search.alerts_available" class="rounded-full bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800">
+                        New Listings
+                    </span>
+                </div>
             </li>
         </ul>
 

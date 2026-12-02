@@ -13,5 +13,6 @@ Follow the existing `SaveSearch` and `GetSavedSearches` pattern by extracting th
 
 ## Next steps
 
+- Add filters for minimum price, number of bathrooms, and number of reception rooms. Use the same filter rules for listings and saved searches.
 - Reuse the listing filter semantics when a listing goes live, persist matching alerts, and show them in a user-scoped view. For a first pass, I would skip backfill and use one alert per user and listing, with a database uniqueness constraint to handle retries and overlapping searches. The search creation time can serve as the backfill cutoff, leaving `last_alert_sent_at` to record actual delivery if delivery is added.
 - Cover saved-search ownership and validation, matching and non-matching listings, and overlapping searches with feature tests. At higher volumes, scanning every saved search for each newly live listing would become expensive. Measure that cost before introducing indexed criteria or batching. Real email and queue operation can be deferred under the exercise brief.
