@@ -8,7 +8,7 @@ defineProps({
 </script>
 
 <template>
-    <nav v-if="meta.last_page > 1" class="mt-8 flex items-center justify-center gap-4">
+    <nav v-if="meta.last_page == null ? links.prev || links.next : meta.last_page > 1" class="mt-8 flex items-center justify-center gap-4">
         <Link
             v-if="links.prev"
             :href="links.prev"
@@ -22,7 +22,7 @@ defineProps({
         </span>
 
         <span class="text-sm text-slate-500">
-            Page {{ meta.current_page }} of {{ meta.last_page }}
+            Page {{ meta.current_page }}<template v-if="meta.last_page != null"> of {{ meta.last_page }}</template>
         </span>
 
         <Link
